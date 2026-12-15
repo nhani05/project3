@@ -7,16 +7,17 @@ Guidance for AI agents working in this repository. `README.md` is the source of 
 - Direct-booking platform for homestays and short-term rentals, covering the full stay lifecycle: listing → search → booking → payment → check-in/check-out → housekeeping → review.
 - Target stack:
   - **Backend:** Java 17, Spring Boot 3.x, Spring Web MVC, Spring Security, Spring Data JPA, PostgreSQL + Flyway, Redis, AWS S3, JWT/RBAC, Springdoc OpenAPI.
-  - **Frontend:** React, Vite, TypeScript, Tailwind CSS, React Router, TanStack Query.
-  - **Infra:** Docker Compose, GitHub Actions, Nginx, AWS EC2, Vercel or S3 + CloudFront.
-- Monorepo layout: `backend/`, `frontend/`, `deploy/`, `docs/`, plus root `docker-compose.yml` and `.env.example`.
-- Backend is a modular monolith, packaged by feature: `common`, `user`, `listing`, `availability`, `booking`, `payment`, `review`, `housekeeping`, `maintenance`, `notification`, `storage`, `admin`. Within each feature follow Controller → Service → Repository.
-- Module rules (see `docs/architecture.md`): `common` must not import feature packages; cross-module access goes through `api`/`service` interfaces and `dto` only, never another module's `repository`/`entity`.
+  - **Infra:** Docker Compose, GitHub Actions, Nginx, AWS EC2.
+- Backend-only repository: there is no frontend here. Clients are developed separately and consume the REST API under `/api/v1`.
+- Repository layout: `backend/`, `deploy/`, `docs/`, plus root `docker-compose.yml` and `.env.example`.
+- Backend is an MVC monolith with 3 layers, packaged by feature: `common`, `user`, `listing`, `availability`, `booking`, `payment`, `review`, `housekeeping`, `maintenance`, `notification`, `storage`, `admin`.
+- Each feature has `controller/` + `dto/` (presentation), `service/` (business), `repository/` + `model/` (data access). Dependencies flow one way: controller → service → repository.
+- Rules (see `docs/architecture.md`): controllers never call repositories; cross-feature access goes through the other feature's `service` (never its `repository`/entities); `common` must not import feature packages. Cross-feature side effects use Spring application events.
 - Core roles: Guest, Host, Housekeeper, Technician, Support, Admin.
 
 ## Build and test commands
 
-Prerequisites: Java 17, Maven 3.9+ (use `./mvnw`) or Gradle 8+, Node 20+, Docker.
+Prerequisites: Java 17, Maven 3.9+ (use `./mvnw`) or Gradle 8+, Docker.
 
 ```bash
 # Local setup
@@ -26,8 +27,6 @@ docker compose up -d postgres redis
 # Backend (http://localhost:8080)
 cd backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 
-# Frontend (http://localhost:5173)
-cd frontend && npm install && npm run dev
 
 # Everything via Docker
 docker compose up --build
@@ -36,12 +35,9 @@ docker compose up --build
 ```bash
 # Build
 cd backend && ./mvnw clean package
-cd frontend && npm run build
 
 # Test
 cd backend && ./mvnw test
-cd frontend && npm run test && npm run lint
-npx playwright test
 ```
 
 - API base URL: `/api/v1`. Swagger UI: `http://localhost:8080/swagger-ui/index.html`.
@@ -58,20 +54,14 @@ npx playwright test
 - Use Spring Data JPA repositories and parameterized queries; no string-concatenated SQL.
 - Reuse shared helpers in `common/` (config, exception, security, util) instead of duplicating them per feature.
 
-**Frontend**
-- TypeScript strict mode; function components and hooks only.
-- Organize by feature under `src/features/` (auth, search, listing, booking, host, admin); shared UI and utilities under `src/shared/`.
-- Server state belongs to TanStack Query; avoid duplicating it in local component state.
-- Use Tailwind utility classes; centralize the API client and keep its types in sync with the backend contract.
-
 **General**
-- Code, identifiers, and comments in English; user-facing copy in Vietnamese (the product is Vietnamese-facing). Keep text consistent with existing screens.
-- Java: 4-space indentation. TypeScript: 2 spaces. Format/lint before committing.
+- Code, identifiers, and comments in English; user-facing messages returned by the API (e.g. validation/error messages) in Vietnamese (the product is Vietnamese-facing).
+- Java: 4-space indentation. Format/lint before committing.
 
 ## Testing instructions
 
 - Backend: JUnit 5 + Mockito for unit tests; Testcontainers for PostgreSQL/Redis integration tests.
-- Frontend: component tests plus Playwright E2E for critical journeys.
+- Keep `docs/api-spec.md` (and the OpenAPI spec) accurate: it is the contract for external clients.
 - Prioritize coverage of: booking pricing and cancellation policy, availability and double-booking concurrency, payment webhook idempotency, RBAC (guest/host/admin), and automatic housekeeping task creation after checkout.
 - New behavior should include at least a unit test or a documented manual test case. Update `docs/api-spec.md` and `docs/erd.md` when the API or schema changes.
 - Definition of Done: acceptance criteria met, tests pass, code reviewed, docs updated, no serious defects.
@@ -91,14 +81,13 @@ npx playwright test
 
 - Branch from `develop`; target pull requests at `develop` (`main` is the release branch).
 - Follow Conventional Commits: `<type>(<scope>): <summary>` with types `feat`, `fix`, `refactor`, `chore`, `docs`, `test` (e.g. `feat(booking): expire unpaid holds after 15 minutes`). One logical change per commit.
-- Do not commit `node_modules/`, `target/`, `dist/`, `.env`, coverage output, or IDE files.
+- Do not commit `target/`, `.env`, coverage output, or IDE files.
 - PR description: what changed, why, how it was verified, and a link to the spec/issue. CI (build, lint, test) must pass before merge.
 - Spec-driven work uses the `/speckit-*` skills and `.specify/`; keep feature specs, plans, and tasks under `specs/`.
 
 ## Deployment
 
 - **Backend (EC2):** `./mvnw clean package -DskipTests` → upload the JAR → systemd service `homestay-api` → Nginx reverse proxy with HTTPS (certbot). Health check: `GET /actuator/health`. Attach an IAM role for S3 instead of storing access keys.
-- **Frontend:** Vercel, or S3 + CloudFront with SPA fallback (`403/404` → `index.html`). Set `VITE_API_BASE_URL` per environment.
 - **Database:** PostgreSQL 15+ (local Docker or Amazon RDS); Redis 7+ (local Docker or ElastiCache). Do not expose PostgreSQL/Redis ports publicly.
 - Run Flyway migrations during deploy/startup and take a backup before schema changes. Verify `/actuator/health` after every deploy.
 - Details and scripts: `deploy/nginx/`, `deploy/systemd/`, `deploy/scripts/deploy.sh`, and the deployment sections of `README.md`.

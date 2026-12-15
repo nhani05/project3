@@ -11,15 +11,7 @@ replay_pid*
 logs/
 *.log
 
-# React / Node.js
-node_modules/
-dist/
-build/
 coverage/
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-pnpm-debug.log*
 
 # Environment files (keep examples versioned)
 .env
